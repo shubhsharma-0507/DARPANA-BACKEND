@@ -23,7 +23,7 @@ const applySchema = z.object({
   gstin: z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid GSTIN').optional().or(z.literal('')),
   pan: z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN'),
   bank: z.object({ holder: z.string().min(2), accountLast4: z.string().length(4), ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC') }),
-  kycDocs: z.array(z.object({ type: z.enum(['pan', 'gst', 'address_proof', 'identity', 'cancelled_cheque']), publicId: z.string().min(3) })).min(1).max(8),
+  kycDocs: z.array(z.object({ type: z.enum(['pan', 'gst', 'address_proof', 'identity', 'cancelled_cheque']), publicId: z.string().min(1) })).max(8).default([]),
   brandAuthProof: z.array(z.object({ brand: z.string().min(1), publicId: z.string().min(3) })).max(10).optional(),
   description: z.string().max(1000).optional(), returnPolicy: z.string().max(1500).optional(), shippingPolicy: z.string().max(1500).optional(),
 }).strict();

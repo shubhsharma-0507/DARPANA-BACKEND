@@ -7,7 +7,7 @@ import { authenticator } from 'otplib';
 import { env, isProd } from '../../config/env';
 import { Session, SellerProfile, User } from '../../models/user';
 import { ACCESS_COOKIE, REFRESH_COOKIE, authenticate, signAccess } from '../../middleware/auth';
-import { AppError, badRequest, conflict, parse, unauthorized, wrap } from '../../utils/errors';
+import { AppError, badRequest, conflict, forbidden, parse, unauthorized, wrap } from '../../utils/errors';
 import { decryptField, encryptField, randomToken, sha256 } from '../../utils/crypto';
 import { sendMail } from '../notifications/mailer';
 import { notifyAdmins } from '../notifications/notify';
@@ -169,11 +169,50 @@ r.post('/mfa/verify', authenticate, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+r.post('/switch-role', authenticate, wrap(async (req, res) => {
+  const user = await User.findById(req.user!.id);
+  if (!user) throw unauthorized();
+  if (user.role === 'ADMIN') throw forbidden('Admin cannot switch roles');
+
+  if (user.role === 'BUYER') {
+    // Switch from BUYER to SHOP_OWNER
+    let sp = await SellerProfile.findOne({ userId: user._id });
+    if (!sp) {
+      sp = await SellerProfile.create({
+        userId: user._id,
+        shopName: `${user.name} Studio`,
+        contactEmail: user.email,
+        status: 'draft',
+      });
+      await notifyAdmins('New seller registration (switched from buyer)', `${user.name} (${user.email}) activated seller access.`, '/admin/sellers');
+    }
+    user.role = 'SHOP_OWNER';
+    await user.save();
+    await issueSession(req, res, String(user._id), 'SHOP_OWNER', undefined, req.user!.mfa);
+    return res.json({
+      ok: true,
+      role: 'SHOP_OWNER',
+      user: publicUser(user),
+      seller: { status: sp.status, shopName: sp.shopName, adminComment: sp.adminComment, kycComplete: (sp.kycDocs?.length ?? 0) > 0 },
+    });
+  } else if (user.role === 'SHOP_OWNER') {
+    // Switch from SHOP_OWNER to BUYER
+    user.role = 'BUYER';
+    await user.save();
+    await issueSession(req, res, String(user._id), 'BUYER', undefined, req.user!.mfa);
+    return res.json({
+      ok: true,
+      role: 'BUYER',
+      user: publicUser(user),
+    });
+  }
+}));
+
 r.get('/me', authenticate, wrap(async (req, res) => {
   const u = await User.findById(req.user!.id);
-  const sp = u!.role === 'SHOP_OWNER' ? await SellerProfile.findOne({ userId: u!._id }).select('status shopName adminComment kycDocs').lean() : null;
+  const sp = await SellerProfile.findOne({ userId: u!._id }).select('status shopName adminComment kycDocs').lean();
   const seller = sp ? { status: sp.status, shopName: sp.shopName, adminComment: sp.adminComment, kycComplete: (sp.kycDocs?.length ?? 0) > 0 } : null;
-  res.json({ user: publicUser(u), seller });
+  res.json({ user: publicUser(u), seller, hasSellerAccount: !!sp });
 }));
 
 export default r;

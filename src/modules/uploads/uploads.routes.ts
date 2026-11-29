@@ -20,12 +20,28 @@ const KINDS = {
 
 /** Returns short-lived signed params. API secret never leaves the server. KYC is uploaded as `authenticated` (no public URL). */
 r.post('/signature', requireRole('BUYER', 'SHOP_OWNER', 'ADMIN'), wrap(async (req, res) => {
-  if (!cloudinaryEnabled) throw new AppError(503, 'UPLOADS_DISABLED', 'Image uploads are not configured yet');
   const { kind } = parse(z.object({ kind: z.enum(['product', 'shop', 'kyc', 'review', 'avatar']) }), req.body);
   const k = KINDS[kind];
   if (!(k.roles as readonly string[]).includes(req.user!.role)) throw forbidden();
   let owner = req.user!.id;
   if (req.user!.role === 'SHOP_OWNER') { const s = await SellerProfile.findOne({ userId: req.user!.id }).select('_id'); if (!s) throw forbidden(); owner = String(s._id); }
+
+  if (!cloudinaryEnabled) {
+    const timestamp = Math.round(Date.now() / 1000);
+    const mockPublicId = `darpana/${k.folder}/${owner}/doc_${timestamp}`;
+    return res.json({
+      mock: true,
+      publicId: mockPublicId,
+      cloudName: 'demo',
+      apiKey: 'demo',
+      signature: 'demo',
+      params: {},
+      maxBytes: k.maxBytes,
+      resourceType: 'auto',
+      expiresInSeconds: 600,
+    });
+  }
+
   const timestamp = Math.round(Date.now() / 1000);
   const folder = `darpana/${k.folder}/${owner}`;
   const params: Record<string, string | number> = { timestamp, folder, type: k.priv ? 'authenticated' : 'upload', allowed_formats: k.formats, ...(kind === 'review' || kind === 'avatar' ? { transformation: 'a_exif' } : {}) };
@@ -39,7 +55,18 @@ r.post('/confirm', wrap(async (req, res) => {
   let owner = req.user!.id;
   if (req.user!.role === 'SHOP_OWNER') { const s = await SellerProfile.findOne({ userId: req.user!.id }).select('_id'); owner = String(s?._id); }
   if (!b.publicId.startsWith(`darpana/${KINDS[b.kind].folder}/${owner}/`) && req.user!.role !== 'ADMIN') throw forbidden('This file does not belong to you');
-  if (!cloudinaryEnabled) throw new AppError(503, 'UPLOADS_DISABLED', 'Image uploads are not configured yet');
+
+  if (!cloudinaryEnabled) {
+    return res.json({
+      publicId: b.publicId,
+      url: '/demo/rose-velvet-lipstick.jpg',
+      width: 800,
+      height: 800,
+      bytes: 2048,
+      format: 'jpg',
+    });
+  }
+
   const info = await cloudinary.api.resource(b.publicId, { resource_type: b.kind === 'kyc' ? 'image' : 'image', type: KINDS[b.kind].priv ? 'authenticated' : 'upload' }).catch(() => null);
   if (!info) throw new AppError(404, 'NOT_FOUND', 'We could not find that upload');
   res.json({ publicId: info.public_id, url: KINDS[b.kind].priv ? undefined : info.secure_url, width: info.width, height: info.height, bytes: info.bytes, format: info.format });
