@@ -194,10 +194,50 @@ r.post('/mfa/verify', auth_1.authenticate, (0, errors_1.wrap)(async (req, res) =
     res.cookie(auth_1.ACCESS_COOKIE, (0, auth_1.signAccess)({ id: req.user.id, role: req.user.role, sid: req.user.sid, mfa: true }), { ...cookieBase, maxAge: 15 * 60e3 });
     res.json({ ok: true });
 }));
+r.post('/switch-role', auth_1.authenticate, (0, errors_1.wrap)(async (req, res) => {
+    const user = await user_1.User.findById(req.user.id);
+    if (!user)
+        throw (0, errors_1.unauthorized)();
+    if (user.role === 'ADMIN')
+        throw (0, errors_1.forbidden)('Admin cannot switch roles');
+    if (user.role === 'BUYER') {
+        // Switch from BUYER to SHOP_OWNER
+        let sp = await user_1.SellerProfile.findOne({ userId: user._id });
+        if (!sp) {
+            sp = await user_1.SellerProfile.create({
+                userId: user._id,
+                shopName: `${user.name} Studio`,
+                contactEmail: user.email,
+                status: 'draft',
+            });
+            await (0, notify_1.notifyAdmins)('New seller registration (switched from buyer)', `${user.name} (${user.email}) activated seller access.`, '/admin/sellers');
+        }
+        user.role = 'SHOP_OWNER';
+        await user.save();
+        await issueSession(req, res, String(user._id), 'SHOP_OWNER', undefined, req.user.mfa);
+        return res.json({
+            ok: true,
+            role: 'SHOP_OWNER',
+            user: publicUser(user),
+            seller: { status: sp.status, shopName: sp.shopName, adminComment: sp.adminComment, kycComplete: (sp.kycDocs?.length ?? 0) > 0 },
+        });
+    }
+    else if (user.role === 'SHOP_OWNER') {
+        // Switch from SHOP_OWNER to BUYER
+        user.role = 'BUYER';
+        await user.save();
+        await issueSession(req, res, String(user._id), 'BUYER', undefined, req.user.mfa);
+        return res.json({
+            ok: true,
+            role: 'BUYER',
+            user: publicUser(user),
+        });
+    }
+}));
 r.get('/me', auth_1.authenticate, (0, errors_1.wrap)(async (req, res) => {
     const u = await user_1.User.findById(req.user.id);
-    const sp = u.role === 'SHOP_OWNER' ? await user_1.SellerProfile.findOne({ userId: u._id }).select('status shopName adminComment kycDocs').lean() : null;
+    const sp = await user_1.SellerProfile.findOne({ userId: u._id }).select('status shopName adminComment kycDocs').lean();
     const seller = sp ? { status: sp.status, shopName: sp.shopName, adminComment: sp.adminComment, kycComplete: (sp.kycDocs?.length ?? 0) > 0 } : null;
-    res.json({ user: publicUser(u), seller });
+    res.json({ user: publicUser(u), seller, hasSellerAccount: !!sp });
 }));
 exports.default = r;

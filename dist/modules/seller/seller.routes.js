@@ -23,7 +23,7 @@ const applySchema = zod_1.z.object({
     gstin: zod_1.z.string().regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, 'Enter a valid GSTIN').optional().or(zod_1.z.literal('')),
     pan: zod_1.z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Enter a valid PAN'),
     bank: zod_1.z.object({ holder: zod_1.z.string().min(2), accountLast4: zod_1.z.string().length(4), ifsc: zod_1.z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter a valid IFSC') }),
-    kycDocs: zod_1.z.array(zod_1.z.object({ type: zod_1.z.enum(['pan', 'gst', 'address_proof', 'identity', 'cancelled_cheque']), publicId: zod_1.z.string().min(3) })).min(1).max(8),
+    kycDocs: zod_1.z.array(zod_1.z.object({ type: zod_1.z.enum(['pan', 'gst', 'address_proof', 'identity', 'cancelled_cheque']), publicId: zod_1.z.string().min(1) })).max(8).default([]),
     brandAuthProof: zod_1.z.array(zod_1.z.object({ brand: zod_1.z.string().min(1), publicId: zod_1.z.string().min(3) })).max(10).optional(),
     description: zod_1.z.string().max(1000).optional(), returnPolicy: zod_1.z.string().max(1500).optional(), shippingPolicy: zod_1.z.string().max(1500).optional(),
 }).strict();

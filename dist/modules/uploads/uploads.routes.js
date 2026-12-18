@@ -20,8 +20,6 @@ const KINDS = {
 };
 /** Returns short-lived signed params. API secret never leaves the server. KYC is uploaded as `authenticated` (no public URL). */
 r.post('/signature', (0, auth_1.requireRole)('BUYER', 'SHOP_OWNER', 'ADMIN'), (0, errors_1.wrap)(async (req, res) => {
-    if (!env_1.cloudinaryEnabled)
-        throw new errors_1.AppError(503, 'UPLOADS_DISABLED', 'Image uploads are not configured yet');
     const { kind } = (0, errors_1.parse)(zod_1.z.object({ kind: zod_1.z.enum(['product', 'shop', 'kyc', 'review', 'avatar']) }), req.body);
     const k = KINDS[kind];
     if (!k.roles.includes(req.user.role))
@@ -32,6 +30,21 @@ r.post('/signature', (0, auth_1.requireRole)('BUYER', 'SHOP_OWNER', 'ADMIN'), (0
         if (!s)
             throw (0, errors_1.forbidden)();
         owner = String(s._id);
+    }
+    if (!env_1.cloudinaryEnabled) {
+        const timestamp = Math.round(Date.now() / 1000);
+        const mockPublicId = `darpana/${k.folder}/${owner}/doc_${timestamp}`;
+        return res.json({
+            mock: true,
+            publicId: mockPublicId,
+            cloudName: 'demo',
+            apiKey: 'demo',
+            signature: 'demo',
+            params: {},
+            maxBytes: k.maxBytes,
+            resourceType: 'auto',
+            expiresInSeconds: 600,
+        });
     }
     const timestamp = Math.round(Date.now() / 1000);
     const folder = `darpana/${k.folder}/${owner}`;
@@ -49,8 +62,16 @@ r.post('/confirm', (0, errors_1.wrap)(async (req, res) => {
     }
     if (!b.publicId.startsWith(`darpana/${KINDS[b.kind].folder}/${owner}/`) && req.user.role !== 'ADMIN')
         throw (0, errors_1.forbidden)('This file does not belong to you');
-    if (!env_1.cloudinaryEnabled)
-        throw new errors_1.AppError(503, 'UPLOADS_DISABLED', 'Image uploads are not configured yet');
+    if (!env_1.cloudinaryEnabled) {
+        return res.json({
+            publicId: b.publicId,
+            url: '/demo/rose-velvet-lipstick.jpg',
+            width: 800,
+            height: 800,
+            bytes: 2048,
+            format: 'jpg',
+        });
+    }
     const info = await cloudinary_1.v2.api.resource(b.publicId, { resource_type: b.kind === 'kyc' ? 'image' : 'image', type: KINDS[b.kind].priv ? 'authenticated' : 'upload' }).catch(() => null);
     if (!info)
         throw new errors_1.AppError(404, 'NOT_FOUND', 'We could not find that upload');

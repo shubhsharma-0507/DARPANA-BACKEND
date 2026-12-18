@@ -57,16 +57,55 @@ r.post('/users/:id/status', wrap(async (req, res) => {
   await audit(req, 'user.status', 'User', String(u._id), { before, after: b.status, reason: b.reason }); res.json({ ok: true });
 }));
 
+function getMissingKycFields(s: any): string[] {
+  const missing: string[] = [];
+  if (!s.legalName) missing.push('Legal business name');
+  if (!s.address?.line1 || !s.address?.pincode) missing.push('Business address & pincode');
+  if (!s.pan) missing.push('PAN');
+  if (!s.bankRef?.last4 || !s.bankRef?.ifsc) missing.push('Bank details & IFSC');
+  if (!s.kycDocs?.length) missing.push('At least 1 KYC document');
+  return missing;
+}
+
 r.get('/sellers', wrap(async (req, res) => {
   const status = typeof req.query.status === 'string' ? req.query.status : undefined;
   const items = await SellerProfile.find(status ? { status } : {}).sort('-updatedAt').limit(100).populate('userId', 'email name').lean();
-  res.json({ items: items.map((s) => ({ ...s, kycComplete: (s.kycDocs?.length ?? 0) > 0 })) });
+  res.json({
+    items: items.map((s) => {
+      const missingFields = getMissingKycFields(s);
+      return { ...s, kycComplete: missingFields.length === 0, missingFields };
+    }),
+  });
 }));
+
+r.get('/sellers/:id/kyc-doc', wrap(async (req, res) => {
+  const s = await SellerProfile.findById(parse(oid, req.params.id)).lean();
+  if (!s) throw notFound();
+  const publicId = typeof req.query.publicId === 'string' ? req.query.publicId : '';
+  const doc = s.kycDocs?.find((d: any) => d.publicId === publicId);
+  if (!doc) throw notFound('Document not found');
+  await audit(req, 'seller.kyc_doc.view', 'SellerProfile', String(s._id), { reason: `Viewed KYC doc ${publicId}` });
+  if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_SECRET) {
+    return res.json({ url: '/demo/rose-velvet-lipstick.jpg', mock: true });
+  }
+  const { v2: cloudinary } = await import('cloudinary');
+  const url = cloudinary.url(publicId, {
+    type: 'authenticated',
+    sign_url: true,
+    expires_at: Math.floor(Date.now() / 1000) + 300,
+    secure: true,
+  });
+  res.json({ url });
+}));
+
 r.post('/sellers/:id/decision', wrap(async (req, res) => {
-  const b = parse(z.object({ decision: z.enum(['under_review', 'approved', 'rejected', 'suspended']), comment: z.string().max(500).optional(), commissionOverridePercent: z.number().min(0).max(60).nullable().optional() }), req.body);
+  const b = parse(z.object({ decision: z.enum(['under_review', 'approved', 'rejected', 'suspended']), comment: z.string().max(500).optional(), commissionOverridePercent: z.number().min(0).max(100).nullable().optional() }), req.body);
   if (['rejected', 'suspended'].includes(b.decision) && !b.comment) throw badRequest('Add a reason for the seller');
   const s = await SellerProfile.findById(parse(oid, req.params.id)).populate('userId', 'email'); if (!s) throw notFound();
-  if (b.decision === 'approved' && !s.kycDocs?.length) throw badRequest('This seller has not submitted KYC documents yet. Ask them to complete the application first.');
+  const missing = getMissingKycFields(s);
+  if (b.decision === 'approved' && missing.length > 0) {
+    throw badRequest(`Cannot approve seller. Missing: ${missing.join(', ')}`);
+  }
   const before = s.status; s.status = b.decision; s.adminComment = b.comment;
   if (b.commissionOverridePercent !== undefined) s.commissionOverridePercent = b.commissionOverridePercent ?? undefined;
   await s.save();
