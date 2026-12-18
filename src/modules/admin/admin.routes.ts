@@ -111,7 +111,7 @@ r.post('/sellers/:id/decision', wrap(async (req, res) => {
   await s.save();
   if (b.decision === 'suspended') { await Listing.updateMany({ sellerId: s._id, status: 'approved' }, { status: 'archived' }); await Session.updateMany({ userId: s.userId }, { revokedAt: new Date() }); }
   await audit(req, 'seller.decision', 'SellerProfile', String(s._id), { before, after: b.decision, reason: b.comment });
-  await sendMail((s.userId as any).email, `Your Darpana seller application: ${b.decision.replace('_', ' ')}`, b.comment ?? 'Open your seller dashboard for details.');
+  await sendMail((s.userId as any).email, `Your Darpana seller application: ${b.decision.replace('_', ' ')}`, b.comment ?? 'Open your seller dashboard for details.').catch(() => {});
   res.json({ ok: true });
 }));
 

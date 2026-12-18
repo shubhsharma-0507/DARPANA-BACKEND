@@ -132,7 +132,7 @@ r.post('/sellers/:id/decision', (0, errors_1.wrap)(async (req, res) => {
         await user_1.Session.updateMany({ userId: s.userId }, { revokedAt: new Date() });
     }
     await (0, audit_1.audit)(req, 'seller.decision', 'SellerProfile', String(s._id), { before, after: b.decision, reason: b.comment });
-    await (0, mailer_1.sendMail)(s.userId.email, `Your Darpana seller application: ${b.decision.replace('_', ' ')}`, b.comment ?? 'Open your seller dashboard for details.');
+    await (0, mailer_1.sendMail)(s.userId.email, `Your Darpana seller application: ${b.decision.replace('_', ' ')}`, b.comment ?? 'Open your seller dashboard for details.').catch(() => { });
     res.json({ ok: true });
 }));
 // ---------- Catalogue governance ----------
