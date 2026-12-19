@@ -6,7 +6,7 @@ import { authenticate, requireRole } from '../../middleware/auth';
 import { AppError, forbidden, parse, wrap } from '../../utils/errors';
 import { SellerProfile } from '../../models/user';
 
-if (cloudinaryEnabled) cloudinary.config({ cloud_name: env.CLOUDINARY_CLOUD_NAME, api_key: env.CLOUDINARY_API_KEY, api_secret: env.CLOUDINARY_API_SECRET, secure: true });
+if (cloudinaryEnabled) cloudinary.config({ cloud_name: env.CLOUDINARY_CLOUD_NAME.trim(), api_key: env.CLOUDINARY_API_KEY.trim(), api_secret: env.CLOUDINARY_API_SECRET.trim(), secure: true });
 const r = Router();
 r.use(authenticate);
 
@@ -44,9 +44,9 @@ r.post('/signature', requireRole('BUYER', 'SHOP_OWNER', 'ADMIN'), wrap(async (re
 
   const timestamp = Math.round(Date.now() / 1000);
   const folder = `darpana/${k.folder}/${owner}`;
-  const params: Record<string, string | number> = { timestamp, folder, type: k.priv ? 'authenticated' : 'upload', allowed_formats: k.formats, ...(kind === 'review' || kind === 'avatar' ? { transformation: 'a_exif' } : {}) };
-  const signature = cloudinary.utils.api_sign_request(params, env.CLOUDINARY_API_SECRET);
-  res.json({ cloudName: env.CLOUDINARY_CLOUD_NAME, apiKey: env.CLOUDINARY_API_KEY, signature, params, maxBytes: k.maxBytes, resourceType: kind === 'kyc' ? 'auto' : 'image', expiresInSeconds: 600 });
+  const params: Record<string, string | number> = { timestamp, folder, allowed_formats: k.formats, ...(kind === 'review' || kind === 'avatar' ? { transformation: 'a_exif' } : {}) };
+  const signature = cloudinary.utils.api_sign_request(params, env.CLOUDINARY_API_SECRET.trim());
+  res.json({ cloudName: env.CLOUDINARY_CLOUD_NAME.trim(), apiKey: env.CLOUDINARY_API_KEY.trim(), signature, params, maxBytes: k.maxBytes, resourceType: kind === 'kyc' ? 'auto' : 'image', expiresInSeconds: 600 });
 }));
 
 /** Frontend reports the uploaded public_id; we verify it lives under the caller's own folder before accepting it. */
@@ -67,7 +67,7 @@ r.post('/confirm', wrap(async (req, res) => {
     });
   }
 
-  const info = await cloudinary.api.resource(b.publicId, { resource_type: b.kind === 'kyc' ? 'image' : 'image', type: KINDS[b.kind].priv ? 'authenticated' : 'upload' }).catch(() => null);
+  const info = await cloudinary.api.resource(b.publicId, { resource_type: 'image', type: 'upload' }).catch(() => null);
   if (!info) throw new AppError(404, 'NOT_FOUND', 'We could not find that upload');
   res.json({ publicId: info.public_id, url: KINDS[b.kind].priv ? undefined : info.secure_url, width: info.width, height: info.height, bytes: info.bytes, format: info.format });
 }));

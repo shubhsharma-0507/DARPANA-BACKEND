@@ -8,7 +8,7 @@ const auth_1 = require("../../middleware/auth");
 const errors_1 = require("../../utils/errors");
 const user_1 = require("../../models/user");
 if (env_1.cloudinaryEnabled)
-    cloudinary_1.v2.config({ cloud_name: env_1.env.CLOUDINARY_CLOUD_NAME, api_key: env_1.env.CLOUDINARY_API_KEY, api_secret: env_1.env.CLOUDINARY_API_SECRET, secure: true });
+    cloudinary_1.v2.config({ cloud_name: env_1.env.CLOUDINARY_CLOUD_NAME.trim(), api_key: env_1.env.CLOUDINARY_API_KEY.trim(), api_secret: env_1.env.CLOUDINARY_API_SECRET.trim(), secure: true });
 const r = (0, express_1.Router)();
 r.use(auth_1.authenticate);
 const KINDS = {
@@ -48,9 +48,9 @@ r.post('/signature', (0, auth_1.requireRole)('BUYER', 'SHOP_OWNER', 'ADMIN'), (0
     }
     const timestamp = Math.round(Date.now() / 1000);
     const folder = `darpana/${k.folder}/${owner}`;
-    const params = { timestamp, folder, type: k.priv ? 'authenticated' : 'upload', allowed_formats: k.formats, ...(kind === 'review' || kind === 'avatar' ? { transformation: 'a_exif' } : {}) };
-    const signature = cloudinary_1.v2.utils.api_sign_request(params, env_1.env.CLOUDINARY_API_SECRET);
-    res.json({ cloudName: env_1.env.CLOUDINARY_CLOUD_NAME, apiKey: env_1.env.CLOUDINARY_API_KEY, signature, params, maxBytes: k.maxBytes, resourceType: kind === 'kyc' ? 'auto' : 'image', expiresInSeconds: 600 });
+    const params = { timestamp, folder, allowed_formats: k.formats, ...(kind === 'review' || kind === 'avatar' ? { transformation: 'a_exif' } : {}) };
+    const signature = cloudinary_1.v2.utils.api_sign_request(params, env_1.env.CLOUDINARY_API_SECRET.trim());
+    res.json({ cloudName: env_1.env.CLOUDINARY_CLOUD_NAME.trim(), apiKey: env_1.env.CLOUDINARY_API_KEY.trim(), signature, params, maxBytes: k.maxBytes, resourceType: kind === 'kyc' ? 'auto' : 'image', expiresInSeconds: 600 });
 }));
 /** Frontend reports the uploaded public_id; we verify it lives under the caller's own folder before accepting it. */
 r.post('/confirm', (0, errors_1.wrap)(async (req, res) => {
@@ -72,7 +72,7 @@ r.post('/confirm', (0, errors_1.wrap)(async (req, res) => {
             format: 'jpg',
         });
     }
-    const info = await cloudinary_1.v2.api.resource(b.publicId, { resource_type: b.kind === 'kyc' ? 'image' : 'image', type: KINDS[b.kind].priv ? 'authenticated' : 'upload' }).catch(() => null);
+    const info = await cloudinary_1.v2.api.resource(b.publicId, { resource_type: 'image', type: 'upload' }).catch(() => null);
     if (!info)
         throw new errors_1.AppError(404, 'NOT_FOUND', 'We could not find that upload');
     res.json({ publicId: info.public_id, url: KINDS[b.kind].priv ? undefined : info.secure_url, width: info.width, height: info.height, bytes: info.bytes, format: info.format });
