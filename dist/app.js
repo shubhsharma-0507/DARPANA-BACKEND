@@ -44,6 +44,7 @@ const express_1 = __importDefault(require("express"));
 const express_rate_limit_1 = __importDefault(require("express-rate-limit"));
 const helmet_1 = __importDefault(require("helmet"));
 const env_1 = require("./config/env");
+const feedback_1 = require("./models/feedback");
 const errors_1 = require("./utils/errors");
 const auth_routes_1 = __importDefault(require("./modules/auth/auth.routes"));
 const catalog_routes_1 = __importDefault(require("./modules/catalog/catalog.routes"));
@@ -81,11 +82,10 @@ function createApp() {
     app.get('/api/v1/health', (_req, res) => res.json({ ok: true, service: 'darpana-api', uptimeSec: Math.round(process.uptime()), time: new Date().toISOString() }));
     app.post('/api/v1/feedback', async (req, res, next) => {
         try {
-            const { Feedback } = await import('./models/feedback');
             const { rating, message, page } = req.body ?? {};
             if (!message || typeof message !== 'string')
                 return res.status(400).json({ code: 'BAD_REQUEST', message: 'Message required' });
-            await Feedback.create({ userId: req.user?.id, rating: Number(rating) || 5, message: message.slice(0, 500), page: String(page || '/') });
+            await feedback_1.Feedback.create({ userId: req.user?.id, rating: Number(rating) || 5, message: message.slice(0, 500), page: String(page || '/') });
             res.status(201).json({ ok: true });
         }
         catch (e) {

@@ -9,6 +9,7 @@ const catalog_1 = require("../../models/catalog");
 const commerce_1 = require("../../models/commerce");
 const skin_1 = require("../../models/skin");
 const user_1 = require("../../models/user");
+const feedback_1 = require("../../models/feedback");
 const errors_1 = require("../../utils/errors");
 const slug_1 = require("../../utils/slug");
 const order_service_1 = require("../commerce/order.service");
@@ -47,7 +48,7 @@ r.get('/reports', (0, errors_1.wrap)(async (_req, res) => {
         ]),
         user_1.User.countDocuments({ role: 'BUYER' }),
         commerce_1.Order.countDocuments({ paymentStatus: 'paid' }),
-        (await import('../../models/feedback')).Feedback.find().sort('-createdAt').limit(20).lean(),
+        feedback_1.Feedback.find().sort('-createdAt').limit(20).lean(),
     ]);
     const conversionRate = totalUsers > 0 ? Number(((paidOrders / totalUsers) * 100).toFixed(1)) : 0;
     res.json({

@@ -5,6 +5,7 @@ import express, { NextFunction, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { env, isProd } from './config/env';
+import { Feedback } from './models/feedback';
 import { errorHandler } from './utils/errors';
 import authRoutes from './modules/auth/auth.routes';
 import catalogRoutes from './modules/catalog/catalog.routes';
@@ -44,7 +45,6 @@ export function createApp() {
   app.get('/api/v1/health', (_req, res) => res.json({ ok: true, service: 'darpana-api', uptimeSec: Math.round(process.uptime()), time: new Date().toISOString() }));
   app.post('/api/v1/feedback', async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const { Feedback } = await import('./models/feedback');
       const { rating, message, page } = req.body ?? {};
       if (!message || typeof message !== 'string') return res.status(400).json({ code: 'BAD_REQUEST', message: 'Message required' });
       await Feedback.create({ userId: req.user?.id, rating: Number(rating) || 5, message: message.slice(0, 500), page: String(page || '/') });

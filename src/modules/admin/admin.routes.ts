@@ -7,6 +7,7 @@ import { Brand, Category, Ingredient, Listing, Product, Variant } from '../../mo
 import { Order, ReturnRequest, Review, SubOrder } from '../../models/commerce';
 import { MatchFeedback, MatchRule } from '../../models/skin';
 import { AuditLog, Notification, SellerProfile, Session, User } from '../../models/user';
+import { Feedback } from '../../models/feedback';
 import { badRequest, conflict, notFound, parse, wrap } from '../../utils/errors';
 import { slugify } from '../../utils/slug';
 import { recomputeParentStatus, restockSubOrder } from '../commerce/order.service';
@@ -48,7 +49,7 @@ r.get('/reports', wrap(async (_req, res) => {
     ]),
     User.countDocuments({ role: 'BUYER' }),
     Order.countDocuments({ paymentStatus: 'paid' }),
-    (await import('../../models/feedback')).Feedback.find().sort('-createdAt').limit(20).lean(),
+    Feedback.find().sort('-createdAt').limit(20).lean(),
   ]);
   const conversionRate = totalUsers > 0 ? Number(((paidOrders / totalUsers) * 100).toFixed(1)) : 0;
   res.json({
