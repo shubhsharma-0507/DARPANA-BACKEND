@@ -41,7 +41,16 @@ export function createApp() {
     next();
   });
 
-  app.get('/api/v1/health', (_req, res) => res.json({ ok: true, service: 'darpana-api', time: new Date().toISOString() }));
+  app.get('/api/v1/health', (_req, res) => res.json({ ok: true, service: 'darpana-api', uptimeSec: Math.round(process.uptime()), time: new Date().toISOString() }));
+  app.post('/api/v1/feedback', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { Feedback } = await import('./models/feedback');
+      const { rating, message, page } = req.body ?? {};
+      if (!message || typeof message !== 'string') return res.status(400).json({ code: 'BAD_REQUEST', message: 'Message required' });
+      await Feedback.create({ userId: req.user?.id, rating: Number(rating) || 5, message: message.slice(0, 500), page: String(page || '/') });
+      res.status(201).json({ ok: true });
+    } catch (e) { next(e); }
+  });
   const authLimiter = rateLimit({ windowMs: 15 * 60e3, limit: 40, standardHeaders: true, legacyHeaders: false });
   app.use('/api/v1/auth', authLimiter, authRoutes);
   app.use('/api/v1/seller', sellerRoutes);

@@ -33,6 +33,33 @@ r.get('/dashboard', wrap(async (_req, res) => {
   res.json({ gmv: gmv[0]?.gmv ?? 0, paidOrders: gmv[0]?.n ?? 0, orders, activeBuyers: buyers, activeSellers: sellers, pendingSellers, pendingProducts, pendingListings, refunds, openReturns, reportedReviews: pendingReviews, payoutLiability: payable[0]?.payable ?? 0, commissionEarned: payable[0]?.commission ?? 0 });
 }));
 
+r.get('/reports', wrap(async (_req, res) => {
+  const since = new Date(Date.now() - 14 * 86400e3);
+  const [dailyUsers, dailyOrders, totalUsers, paidOrders, feedbackItems] = await Promise.all([
+    User.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 } } },
+      { $sort: { _id: 1 } },
+    ]),
+    Order.aggregate([
+      { $match: { createdAt: { $gte: since }, paymentStatus: 'paid' } },
+      { $group: { _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } }, count: { $sum: 1 }, revenue: { $sum: '$grandTotal' } } },
+      { $sort: { _id: 1 } },
+    ]),
+    User.countDocuments({ role: 'BUYER' }),
+    Order.countDocuments({ paymentStatus: 'paid' }),
+    (await import('../../models/feedback')).Feedback.find().sort('-createdAt').limit(20).lean(),
+  ]);
+  const conversionRate = totalUsers > 0 ? Number(((paidOrders / totalUsers) * 100).toFixed(1)) : 0;
+  res.json({
+    dailyAcquisition: dailyUsers.map((d: any) => ({ date: d._id, users: d.count })),
+    dailyOrders: dailyOrders.map((d: any) => ({ date: d._id, orders: d.count, revenue: d.revenue })),
+    conversionRate,
+    uptimeSec: Math.round(process.uptime()),
+    feedback: feedbackItems,
+  });
+}));
+
 r.get('/notifications', wrap(async (_req, res) => {
   const items = await Notification.find({ role: 'ADMIN' }).sort('-createdAt').limit(20).lean();
   res.json({ items, unread: items.filter((i) => !i.readAt).length });
